@@ -132,6 +132,28 @@ describe("motor eléctrico resistivo", () => {
     assert.equal(result.componentResults.lamp.energized, true);
     assert.equal(result.componentResults.lamp.power, 12);
   });
+
+  it("suma el consumo virtual de una nevera conectada a un tomacorriente", () => {
+    const project = createDemoProject();
+    project.components.push({ id: "fridge-outlet", type: "outlet-duplex", x: 0, y: 0, rotation: 0, properties: { watts: 180, applianceName: "Nevera", label: "Toma cocina" } });
+    project.conductors.push(
+      { id: "fridge-l", from: { componentId: "fridge-outlet", terminalId: "L" }, to: { componentId: "breaker", terminalId: "OUT" }, color: "#e53935", gaugeAwg: 12, material: "copper", label: "Fase" },
+      { id: "fridge-n", from: { componentId: "fridge-outlet", terminalId: "N" }, to: { componentId: "neutral", terminalId: "N" }, color: "#1877f2", gaugeAwg: 12, material: "copper", label: "Neutro" },
+    );
+    const result = simulateProject(project);
+    assert.equal(result.componentResults["fridge-outlet"].energized, true);
+    assert.equal(result.componentResults["fridge-outlet"].power, 180);
+    assert.ok(Math.abs(result.componentResults["fridge-outlet"].current - 1.5) < 0.001);
+    assert.equal(result.totalPower, 240);
+  });
+
+  it("calcula una carga virtual de 220 V en la toma industrial", () => {
+    const project = createThreePhaseProject();
+    project.components = project.components.map((component) => component.id === "outlet-220" ? { ...component, properties: { ...component.properties, watts: 1800, applianceName: "Aire acondicionado" } } : component);
+    const result = simulateProject(project);
+    assert.equal(result.componentResults["outlet-220"].power, 1800);
+    assert.ok(Math.abs(result.componentResults["outlet-220"].current - (1800 / 220)) < 0.001);
+  });
 });
 
 describe("esquema de proyecto", () => {

@@ -118,14 +118,15 @@ export function simulateProject(project: ElectricalProject): SimulationResult {
     const roots = ["L1", "L2", "L3"].map((terminalId) => dsu.find(terminalKey(load.id, terminalId)));
     const neutralReady = !["pump-3p", "outlet-3p"].includes(load.type) || dsu.find(terminalKey(load.id, "N")) === sourceData.neutralRoot;
     const energized = !shortCircuit && neutralReady && sourceData.phaseRoots.length === 3 && new Set(roots).size === 3 && roots.every((root) => sourceData.phaseRoots.includes(root));
-    const power = energized ? Math.max(0, numberProperty(load, "watts", 2200)) : 0; const pf = Math.max(0.1, numberProperty(load, "powerFactor", 0.85)); const current = energized ? power / (Math.sqrt(3) * sourceData.lineVoltage * pf) : 0;
+    const defaultWatts = load.type === "outlet-3p" ? 0 : 2200; const power = energized ? Math.max(0, numberProperty(load, "watts", defaultWatts)) : 0; const pf = Math.max(0.1, numberProperty(load, "powerFactor", 0.85)); const current = energized ? power / (Math.sqrt(3) * sourceData.lineVoltage * pf) : 0;
     totalCurrent += current; totalPower += power; componentResults[load.id] = { componentId: load.id, energized, voltage: energized ? sourceData.lineVoltage : 0, current, power };
   }
 
   for (const load of lineLoads) {
     const firstRoot = dsu.find(terminalKey(load.id, "L1")); const secondRoot = dsu.find(terminalKey(load.id, "L2"));
     const energized = !shortCircuit && firstRoot !== secondRoot && sourceData.phaseRoots.includes(firstRoot) && sourceData.phaseRoots.includes(secondRoot);
-    componentResults[load.id] = { componentId: load.id, energized, voltage: energized ? sourceData.lineVoltage : 0, current: 0, power: 0 };
+    const power = energized ? Math.max(0, numberProperty(load, "watts", 0)) : 0; const current = energized && sourceData.lineVoltage > 0 ? power / sourceData.lineVoltage : 0;
+    totalCurrent += current; totalPower += power; componentResults[load.id] = { componentId: load.id, energized, voltage: energized ? sourceData.lineVoltage : 0, current, power };
   }
 
   const voltageBetween = (componentId: string, first: string, second: string) => {

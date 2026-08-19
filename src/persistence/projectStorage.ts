@@ -1,6 +1,7 @@
 import type { ElectricalProject } from "../types/electrical";
 
 export const STORAGE_KEY = "electrolab.project.v1";
+export const PROJECTS_KEY = "electrolab.projects.v1";
 
 export function isElectricalProject(value: unknown): value is ElectricalProject {
   if (!value || typeof value !== "object") return false;
@@ -9,7 +10,10 @@ export function isElectricalProject(value: unknown): value is ElectricalProject 
 }
 
 export function saveProject(project: ElectricalProject) {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...project, updatedAt: new Date().toISOString() }));
+  const saved = { ...project, updatedAt: new Date().toISOString() };
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(saved));
+  const projects = loadProjects().filter((item) => item.id !== saved.id);
+  localStorage.setItem(PROJECTS_KEY, JSON.stringify([saved, ...projects].slice(0, 100)));
 }
 
 export function loadProject(): ElectricalProject | null {
@@ -18,3 +22,15 @@ export function loadProject(): ElectricalProject | null {
   try { const parsed: unknown = JSON.parse(raw); return isElectricalProject(parsed) ? parsed : null; } catch { return null; }
 }
 
+export function loadProjects(): ElectricalProject[] {
+  const raw = localStorage.getItem(PROJECTS_KEY);
+  if (!raw) return [];
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.filter(isElectricalProject).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)) : [];
+  } catch { return []; }
+}
+
+export function deleteSavedProject(projectId: string) {
+  localStorage.setItem(PROJECTS_KEY, JSON.stringify(loadProjects().filter((project) => project.id !== projectId)));
+}
