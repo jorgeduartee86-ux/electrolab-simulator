@@ -22,12 +22,23 @@ function buildNetwork(project: ElectricalProject) {
   for (const conductor of project.conductors) dsu.union(terminalKey(conductor.from.componentId, conductor.from.terminalId), terminalKey(conductor.to.componentId, conductor.to.terminalId));
   for (const component of project.components) {
     const available = component.properties.closed === true && component.properties.tripped !== true && component.properties.blown !== true;
-    if (["switch", "selector", "pushbutton-no", "pushbutton-green", "emergency-stop", "limit-switch", "float-switch", "breaker", "fuse", "overload-relay", "motor-protector", "mccb"].includes(component.type) && available) dsu.union(terminalKey(component.id, "IN"), terminalKey(component.id, "OUT"));
+    if (["switch", "selector", "dimmer", "pushbutton-no", "pushbutton-green", "emergency-stop", "limit-switch", "float-switch", "breaker", "fuse", "overload-relay", "motor-protector", "mccb"].includes(component.type) && available) dsu.union(terminalKey(component.id, "IN"), terminalKey(component.id, "OUT"));
+    if (component.type === "switch-double") {
+      if (component.properties.closed === true) dsu.union(terminalKey(component.id, "IN"), terminalKey(component.id, "OUT1"));
+      if (component.properties.channel2 === true) dsu.union(terminalKey(component.id, "IN"), terminalKey(component.id, "OUT2"));
+    }
+    if (component.type === "switch-2p" && available) { dsu.union(terminalKey(component.id, "L_IN"), terminalKey(component.id, "L_OUT")); dsu.union(terminalKey(component.id, "N_IN"), terminalKey(component.id, "N_OUT")); }
+    if (component.type === "motion-switch" && component.properties.closed === true) dsu.union(terminalKey(component.id, "L"), terminalKey(component.id, "OUT"));
     if (component.type === "switch-3way") dsu.union(terminalKey(component.id, "COM"), terminalKey(component.id, component.properties.position === 2 ? "T2" : "T1"));
     if (component.type === "switch-4way") {
       const crossed = component.properties.position === 2;
       dsu.union(terminalKey(component.id, "A1"), terminalKey(component.id, crossed ? "B2" : "B1"));
       dsu.union(terminalKey(component.id, "A2"), terminalKey(component.id, crossed ? "B1" : "B2"));
+    }
+    if (component.type === "switch-double-3way") {
+      const suffix = component.properties.position === 2 ? "B" : "A";
+      dsu.union(terminalKey(component.id, "COM1"), terminalKey(component.id, `T1${suffix}`));
+      dsu.union(terminalKey(component.id, "COM2"), terminalKey(component.id, `T2${suffix}`));
     }
     if (component.type === "breaker-2p" && available) { dsu.union(terminalKey(component.id, "L1_IN"), terminalKey(component.id, "L1_OUT")); dsu.union(terminalKey(component.id, "L2_IN"), terminalKey(component.id, "L2_OUT")); }
     if (component.type === "breaker-3p" && available) for (const phase of ["L1", "L2", "L3"]) dsu.union(terminalKey(component.id, `${phase}_IN`), terminalKey(component.id, `${phase}_OUT`));
@@ -42,6 +53,8 @@ function buildNetwork(project: ElectricalProject) {
     if (["aux-contactor", "intermediate-relay", "timer-on"].includes(component.type) && component.properties.closed === true) dsu.union(terminalKey(component.id, "COM"), terminalKey(component.id, "NO"));
     if (component.type === "proximity-sensor" && component.properties.closed === true) dsu.union(terminalKey(component.id, "L"), terminalKey(component.id, "OUT"));
     if (component.type === "energy-meter-1p" && available) { dsu.union(terminalKey(component.id, "L_IN"), terminalKey(component.id, "L_OUT")); dsu.union(terminalKey(component.id, "N_IN"), terminalKey(component.id, "N_OUT")); }
+    if (component.type === "ammeter") dsu.union(terminalKey(component.id, "IN"), terminalKey(component.id, "OUT"));
+    if (component.type === "current-transformer") dsu.union(terminalKey(component.id, "P1"), terminalKey(component.id, "P2"));
     if (component.type === "terminal-block") for (const index of ["1", "2", "3"]) dsu.union(terminalKey(component.id, `A${index}`), terminalKey(component.id, `B${index}`));
   }
   return dsu;
@@ -87,9 +100,9 @@ export function simulateProject(project: ElectricalProject): SimulationResult {
   const allReferenceRoots = [...sourceData.phaseRoots, sourceData.neutralRoot, ...(sourceData.groundRoot ? [sourceData.groundRoot] : [])];
   const shortCircuit = new Set(allReferenceRoots).size !== allReferenceRoots.length;
   let totalCurrent = 0; let totalPower = 0; const componentResults: SimulationResult["componentResults"] = {};
-  const singlePhaseLoads = project.components.filter((component) => ["lamp", "resistor", "motor-1p", "pump", "outlet", "pilot-red", "pilot-green", "fluorescent", "buzzer", "motor-dc"].includes(component.type));
-  const threePhaseLoads = project.components.filter((component) => ["motor-3p", "pump-3p"].includes(component.type));
-  const lineLoads = project.components.filter((component) => component.type === "outlet-220");
+  const singlePhaseLoads = project.components.filter((component) => ["lamp", "lamp-led", "ceiling-light", "downlight", "floodlight", "led-strip", "emergency-light", "resistor", "motor-1p", "pump", "outlet", "outlet-duplex", "outlet-gfci", "outlet-usb", "pilot-red", "pilot-green", "fluorescent", "buzzer", "motor-dc"].includes(component.type));
+  const threePhaseLoads = project.components.filter((component) => ["motor-3p", "pump-3p", "outlet-3p"].includes(component.type));
+  const lineLoads = project.components.filter((component) => ["outlet-220", "outlet-240-industrial"].includes(component.type));
 
   for (const load of singlePhaseLoads) {
     const terminals = COMPONENT_REGISTRY[load.type].terminals; const first = terminals.find((terminal) => terminal.role === "load" || terminal.role === "line") ?? terminals[0]; const second = terminals.find((terminal) => terminal.role === "neutral") ?? terminals[1];
@@ -97,13 +110,13 @@ export function simulateProject(project: ElectricalProject): SimulationResult {
     const energized = !shortCircuit && sourceData.phaseRoots.includes(firstRoot) && secondRoot === sourceData.neutralRoot;
     let current = 0; let power = 0;
     if (energized && load.type === "resistor") { const resistance = Math.max(0.001, numberProperty(load, "resistance", 120)); current = sourceData.phaseVoltage / resistance; power = sourceData.phaseVoltage * current; }
-    else if (energized) { power = Math.max(0, numberProperty(load, "watts", load.type === "outlet" ? 0 : 60)); current = sourceData.phaseVoltage > 0 ? power / sourceData.phaseVoltage : 0; }
+    else if (energized) { power = Math.max(0, numberProperty(load, "watts", load.type.startsWith("outlet") ? 0 : 60)); current = sourceData.phaseVoltage > 0 ? power / sourceData.phaseVoltage : 0; }
     totalCurrent += current; totalPower += power; componentResults[load.id] = { componentId: load.id, energized, voltage: energized ? sourceData.phaseVoltage : 0, current, power };
   }
 
   for (const load of threePhaseLoads) {
     const roots = ["L1", "L2", "L3"].map((terminalId) => dsu.find(terminalKey(load.id, terminalId)));
-    const neutralReady = load.type !== "pump-3p" || dsu.find(terminalKey(load.id, "N")) === sourceData.neutralRoot;
+    const neutralReady = !["pump-3p", "outlet-3p"].includes(load.type) || dsu.find(terminalKey(load.id, "N")) === sourceData.neutralRoot;
     const energized = !shortCircuit && neutralReady && sourceData.phaseRoots.length === 3 && new Set(roots).size === 3 && roots.every((root) => sourceData.phaseRoots.includes(root));
     const power = energized ? Math.max(0, numberProperty(load, "watts", 2200)) : 0; const pf = Math.max(0.1, numberProperty(load, "powerFactor", 0.85)); const current = energized ? power / (Math.sqrt(3) * sourceData.lineVoltage * pf) : 0;
     totalCurrent += current; totalPower += power; componentResults[load.id] = { componentId: load.id, energized, voltage: energized ? sourceData.lineVoltage : 0, current, power };
@@ -113,6 +126,34 @@ export function simulateProject(project: ElectricalProject): SimulationResult {
     const firstRoot = dsu.find(terminalKey(load.id, "L1")); const secondRoot = dsu.find(terminalKey(load.id, "L2"));
     const energized = !shortCircuit && firstRoot !== secondRoot && sourceData.phaseRoots.includes(firstRoot) && sourceData.phaseRoots.includes(secondRoot);
     componentResults[load.id] = { componentId: load.id, energized, voltage: energized ? sourceData.lineVoltage : 0, current: 0, power: 0 };
+  }
+
+  const voltageBetween = (componentId: string, first: string, second: string) => {
+    const a = sourceData.potentials.get(dsu.find(terminalKey(componentId, first)));
+    const b = sourceData.potentials.get(dsu.find(terminalKey(componentId, second)));
+    return a && b ? Math.hypot(a.re - b.re, a.im - b.im) : 0;
+  };
+  for (const meter of project.components.filter((component) => component.type === "voltmeter")) {
+    const voltage = voltageBetween(meter.id, "COM", "V");
+    componentResults[meter.id] = { componentId: meter.id, energized: voltage > 0, voltage, current: 0, power: 0 };
+  }
+  for (const meter of project.components.filter((component) => component.type === "ammeter")) {
+    const root = dsu.find(terminalKey(meter.id, "IN")); const energized = sourceData.potentials.has(root);
+    componentResults[meter.id] = { componentId: meter.id, energized, voltage: 0, current: energized ? totalCurrent : 0, power: 0 };
+  }
+  for (const meter of project.components.filter((component) => component.type === "current-transformer")) {
+    const root = dsu.find(terminalKey(meter.id, "P1")); const energized = sourceData.potentials.has(root);
+    componentResults[meter.id] = { componentId: meter.id, energized, voltage: 0, current: energized ? totalCurrent : 0, power: 0 };
+  }
+  for (const meter of project.components.filter((component) => component.type === "energy-meter-1p")) {
+    const voltage = voltageBetween(meter.id, "L_IN", "N_IN");
+    componentResults[meter.id] = { componentId: meter.id, energized: voltage > 0, voltage, current: voltage > 0 ? totalCurrent : 0, power: voltage > 0 ? totalPower : 0 };
+  }
+  for (const meter of project.components.filter((component) => component.type === "energy-meter-3p")) {
+    const phaseRoots = ["L1", "L2", "L3"].map((terminal) => dsu.find(terminalKey(meter.id, terminal)));
+    const neutralReady = dsu.find(terminalKey(meter.id, "N")) === sourceData.neutralRoot;
+    const energized = sourceData.phaseRoots.length === 3 && neutralReady && new Set(phaseRoots).size === 3 && phaseRoots.every((root) => sourceData.phaseRoots.includes(root));
+    componentResults[meter.id] = { componentId: meter.id, energized, voltage: energized ? sourceData.lineVoltage : 0, current: energized ? totalCurrent : 0, power: energized ? totalPower : 0 };
   }
 
   const loads = [...singlePhaseLoads, ...threePhaseLoads, ...lineLoads];

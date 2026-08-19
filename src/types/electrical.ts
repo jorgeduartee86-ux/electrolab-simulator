@@ -50,7 +50,23 @@ export type ComponentType =
   | "voltmeter"
   | "ammeter"
   | "current-transformer"
-  | "switching-supply";
+  | "switching-supply"
+  | "lamp-led"
+  | "ceiling-light"
+  | "downlight"
+  | "floodlight"
+  | "led-strip"
+  | "emergency-light"
+  | "switch-double"
+  | "switch-2p"
+  | "dimmer"
+  | "motion-switch"
+  | "switch-double-3way"
+  | "outlet-duplex"
+  | "outlet-gfci"
+  | "outlet-usb"
+  | "outlet-240-industrial"
+  | "outlet-3p";
 
 export type TerminalRole = "line" | "neutral" | "ground" | "input" | "output" | "load" | "node";
 

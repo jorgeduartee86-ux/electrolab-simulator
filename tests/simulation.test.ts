@@ -83,6 +83,55 @@ describe("motor eléctrico resistivo", () => {
     assert.equal(result.componentResults.pilot.energized, true);
     assert.equal(result.componentResults.pilot.power, 2);
   });
+
+  it("muestra 120 V en un voltímetro conectado entre fase y neutro", () => {
+    const project = createDemoProject();
+    project.components.push({ id: "voltmeter", type: "voltmeter", x: 0, y: 0, rotation: 0, properties: { label: "V1" } });
+    project.conductors.push(
+      { id: "vm-v", from: { componentId: "voltmeter", terminalId: "V" }, to: { componentId: "source", terminalId: "L" }, color: "#e53935", gaugeAwg: 18, material: "copper", label: "Punta V" },
+      { id: "vm-com", from: { componentId: "voltmeter", terminalId: "COM" }, to: { componentId: "source", terminalId: "N" }, color: "#111111", gaugeAwg: 18, material: "copper", label: "Punta COM" },
+    );
+    const meter = simulateProject(project).componentResults.voltmeter;
+    assert.equal(meter.energized, true);
+    assert.ok(Math.abs(meter.voltage - 120) < 0.001);
+  });
+
+  it("mide la corriente cuando el amperímetro está en serie", () => {
+    const project = createDemoProject();
+    project.components.push({ id: "ammeter", type: "ammeter", x: 0, y: 0, rotation: 0, properties: { label: "A1" } });
+    const breakerToSwitch = project.conductors.find((wire) => wire.id === "w2")!;
+    project.conductors = project.conductors.filter((wire) => wire.id !== "w2");
+    project.conductors.push(
+      { ...breakerToSwitch, id: "amp-in", to: { componentId: "ammeter", terminalId: "IN" } },
+      { ...breakerToSwitch, id: "amp-out", from: { componentId: "ammeter", terminalId: "OUT" } },
+    );
+    const result = simulateProject(project);
+    assert.equal(result.componentResults.lamp.energized, true);
+    assert.equal(result.componentResults.ammeter.energized, true);
+    assert.ok(Math.abs(result.componentResults.ammeter.current - 0.5) < 0.001);
+  });
+
+  it("muestra tensión, corriente y potencia en el medidor monofásico", () => {
+    const project = createDemoProject();
+    project.components.push({ id: "energy", type: "energy-meter-1p", x: 0, y: 0, rotation: 0, properties: { closed: true, label: "M1" } });
+    project.conductors.push(
+      { id: "em-l", from: { componentId: "energy", terminalId: "L_IN" }, to: { componentId: "source", terminalId: "L" }, color: "#e53935", gaugeAwg: 12, material: "copper", label: "Fase" },
+      { id: "em-n", from: { componentId: "energy", terminalId: "N_IN" }, to: { componentId: "source", terminalId: "N" }, color: "#1877f2", gaugeAwg: 12, material: "copper", label: "Neutro" },
+    );
+    const meter = simulateProject(project).componentResults.energy;
+    assert.equal(meter.energized, true);
+    assert.equal(meter.voltage, 120);
+    assert.ok(Math.abs(meter.current - 0.5) < 0.001);
+    assert.equal(meter.power, 60);
+  });
+
+  it("energiza una luminaria LED de la biblioteca ampliada", () => {
+    const project = createDemoProject();
+    project.components = project.components.map((component) => component.id === "lamp" ? { ...component, type: "lamp-led", properties: { watts: 12, label: "LED" } } : component);
+    const result = simulateProject(project);
+    assert.equal(result.componentResults.lamp.energized, true);
+    assert.equal(result.componentResults.lamp.power, 12);
+  });
 });
 
 describe("esquema de proyecto", () => {
