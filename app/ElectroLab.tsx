@@ -14,8 +14,8 @@ type ToolMode = "move" | "wire" | "probe";
 type WireKind = "line" | "neutral" | "ground" | "return";
 const DEVICE_WIDTH = 164;
 const DEVICE_HEIGHT = 158;
-const componentImage = (type: ComponentType) => `${import.meta.env.BASE_URL}components/${type}.png`;
-const SWITCHABLE_TYPES: ComponentType[] = ["switch", "switch-3way", "switch-4way", "selector", "breaker", "breaker-2p", "breaker-3p", "breaker-panel", "rcd", "fuse", "contactor", "pushbutton-no", "emergency-stop", "relay"];
+const componentImage = (type: ComponentType) => `${import.meta.env.BASE_URL}components/${type}.webp`;
+const SWITCHABLE_TYPES: ComponentType[] = ["switch", "switch-3way", "switch-4way", "selector", "breaker", "breaker-2p", "breaker-3p", "breaker-panel", "rcd", "fuse", "contactor", "pushbutton-no", "pushbutton-green", "emergency-stop", "relay", "aux-contactor", "intermediate-relay", "timer-on", "limit-switch", "float-switch", "proximity-sensor", "overload-relay", "motor-protector", "mccb"];
 const WIRE_TYPES: Record<WireKind, { label: string; short: string; color: string; hint: string }> = {
   line: { label: "Fase", short: "L", color: "#e53935", hint: "Conductor activo" },
   neutral: { label: "Neutro", short: "N", color: "#1877f2", hint: "Retorno de alimentación" },
@@ -80,6 +80,9 @@ export default function ElectroLab() {
   const [showGuide, setShowGuide] = useState(true);
   const [activeProbe, setActiveProbe] = useState<"black" | "red">("black");
   const [meterProbes, setMeterProbes] = useState<{ black: CircuitEndpoint | null; red: CircuitEndpoint | null }>({ black: null, red: null });
+  const [leftCollapsed, setLeftCollapsed] = useState(false);
+  const [rightCollapsed, setRightCollapsed] = useState(false);
+  const [librarySearch, setLibrarySearch] = useState("");
   const workbenchRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => { const timer = window.setTimeout(() => setProject(loadProject() ?? createDemoProject()), 0); return () => window.clearTimeout(timer); }, []);
@@ -98,7 +101,7 @@ export default function ElectroLab() {
   const selectedWire = project.conductors.find((item) => item.id === selectedWireId) ?? null;
   const multimeter = project.components.find((item) => item.type === "multimeter") ?? null;
   const meterReading = useMemo(() => measureVoltage(project, meterProbes.black, meterProbes.red), [project, meterProbes]);
-  const groups = useMemo(() => Object.values(COMPONENT_REGISTRY).reduce<Record<string, typeof COMPONENT_REGISTRY[ComponentType][]>>((all, item) => { (all[item.category] ??= []).push(item); return all; }, {}), []);
+  const groups = useMemo(() => Object.values(COMPONENT_REGISTRY).filter((item) => `${item.displayName} ${item.category}`.toLowerCase().includes(librarySearch.toLowerCase())).reduce<Record<string, typeof COMPONENT_REGISTRY[ComponentType][]>>((all, item) => { (all[item.category] ??= []).push(item); return all; }, {}), [librarySearch]);
   const draftStart = useMemo(() => {
     if (!wireStart) return null;
     const component = project.components.find((item) => item.id === wireStart.componentId);
@@ -199,7 +202,7 @@ export default function ElectroLab() {
     setSimulationActive(true);
   }
 
-  function resetBreakers() { commit((current) => ({ ...current, components: current.components.map((component) => ["breaker", "breaker-2p", "breaker-3p", "breaker-panel", "rcd"].includes(component.type) ? { ...component, properties: { ...component.properties, tripped: false, closed: true } } : component) })); }
+  function resetBreakers() { commit((current) => ({ ...current, components: current.components.map((component) => ["breaker", "breaker-2p", "breaker-3p", "breaker-panel", "rcd", "overload-relay", "motor-protector", "mccb"].includes(component.type) ? { ...component, properties: { ...component.properties, tripped: false, closed: true } } : component) })); }
   function deleteSelection() {
     if (selectedId) commit((current) => ({ ...current, components: current.components.filter((item) => item.id !== selectedId), conductors: current.conductors.filter((wire) => wire.from.componentId !== selectedId && wire.to.componentId !== selectedId) }));
     else if (selectedWireId) commit((current) => ({ ...current, conductors: current.conductors.filter((wire) => wire.id !== selectedWireId) }));
@@ -208,6 +211,7 @@ export default function ElectroLab() {
   function duplicateSelected() { if (!selected) return; const copy = { ...selected, id: crypto.randomUUID(), x: selected.x + 28, y: selected.y + 28, properties: { ...selected.properties } }; commit((current) => ({ ...current, components: [...current.components, copy] })); setSelectedId(copy.id); }
   function patchSelected(key: string, value: number | string | boolean) { if (!selected) return; commit((current) => ({ ...current, components: current.components.map((item) => item.id === selected.id ? { ...item, properties: { ...item.properties, [key]: value } } : item) })); }
   function patchScale(scale: number) { if (!selected) return; commit((current) => ({ ...current, components: current.components.map((item) => item.id === selected.id ? { ...item, scale } : item) })); }
+  function patchComponentScale(componentId: string, delta: number) { commit((current) => ({ ...current, components: current.components.map((item) => item.id === componentId ? { ...item, scale: Math.max(0.4, Math.min(1.8, Math.round(((item.scale ?? 1) + delta) * 20) / 20)) } : item) })); }
   function patchWire(values: Partial<ElectricalConductor>) { if (!selectedWire) return; commit((current) => ({ ...current, conductors: current.conductors.map((wire) => wire.id === selectedWire.id ? { ...wire, ...values } : wire) })); }
 
   const statusText = !simulationActive ? "LISTO" : result?.status === "healthy" ? "ENERGIZADO" : result?.status === "fault" ? "CORTOCIRCUITO" : "CIRCUITO ABIERTO";
@@ -218,21 +222,23 @@ export default function ElectroLab() {
 
   return <main className="lab-app">
     <header className="lab-header">
-      <div className="lab-logo"><span>⚡</span><div><strong>ElectroLab</strong><small>Banco de entrenamiento profesional</small></div></div>
+      <div className="lab-logo"><span>⚡</span><div><strong>ElectroLab</strong><small>Diseño y verificación eléctrica</small></div></div>
       <div className="project-name"><span>PROYECTO</span><input value={project.name} aria-label="Nombre del proyecto" onChange={(event) => setProject((current) => ({ ...current, name: event.target.value }))} /></div>
       <div className="header-actions"><button onClick={() => { commit(() => newProject()); setSimulationActive(false); }}>Nuevo</button><button className="panel-template" onClick={() => { commit(() => createPanelProject()); setSimulationActive(false); }}>Tablero de breakers</button><button className="three-phase-template" onClick={() => { commit(() => createThreePhaseProject()); setSimulationActive(false); setMeterProbes({ black: null, red: null }); }}>Trifásico 220 V</button><button onClick={() => { commit(() => createDemoProject()); setSimulationActive(false); }}>Circuito simple</button><button onClick={undo} disabled={!undoStack.length}>↶</button><button onClick={redo} disabled={!redoStack.length}>↷</button><button onClick={() => setShowGuide(true)}>¿Cómo cablear?</button></div>
       <button className={simulationActive ? "sim-stop" : "sim-start"} onClick={runSimulation}>{simulationActive ? "■ DETENER" : "▶ ENERGIZAR"}</button>
       <button className="panic" onClick={() => { setSimulationActive(false); setWireStart(null); }}>PARADA</button>
     </header>
 
-    <div className="safety-strip"><strong>ENTORNO EDUCATIVO</strong><span>No sustituye cálculos, inspecciones ni decisiones de un ingeniero electricista autorizado.</span><span className="save-state">● Guardado</span></div>
-
-    <section className="lab-workspace">
+    <section className={`lab-workspace ${leftCollapsed ? "left-collapsed" : ""} ${rightCollapsed ? "right-collapsed" : ""}`}>
       <aside className="parts-drawer">
-        <div className="drawer-title"><div><small>ALMACÉN</small><h2>Componentes</h2></div><span>{Object.keys(COMPONENT_REGISTRY).length}</span></div>
+        <button className="panel-collapse collapse-left" aria-label="Ocultar panel de componentes" onClick={() => setLeftCollapsed(true)}>‹</button>
+        <div className="drawer-title"><div><small>INVENTARIO IEC</small><h2>Componentes</h2></div><span>{Object.keys(COMPONENT_REGISTRY).length}</span></div>
         <p>Arrastra el equipo al banco cuando estés en modo <b>Mover</b>.</p>
+        <input className="library-search" value={librarySearch} onChange={(event) => setLibrarySearch(event.target.value)} placeholder="Buscar equipo…" aria-label="Buscar componente" />
         {Object.entries(groups).map(([category, items]) => <section className="parts-group" key={category}><h3>{category}</h3><div className="parts-grid">{items.map((item) => <button className="part-card" key={item.type} draggable={mode === "move"} onDragStart={(event) => event.dataTransfer.setData("application/electrolab-type", item.type)}><img src={componentImage(item.type)} alt="" /><span>{item.displayName}</span><small>ARRASTRAR</small></button>)}</div></section>)}
       </aside>
+
+      {leftCollapsed && <button className="panel-reveal reveal-left" aria-label="Mostrar panel de componentes" onClick={() => setLeftCollapsed(false)}>›</button>}
 
       <section className="bench-column">
         <div className="bench-tools">
@@ -257,8 +263,9 @@ export default function ElectroLab() {
           </svg>
 
           {project.components.map((component) => {
-            const definition = COMPONENT_REGISTRY[component.type]; const componentResult = result?.componentResults[component.id]; const lampOn = component.type === "lamp" && componentResult?.energized; const running = ["motor-1p", "motor-3p", "pump", "pump-3p"].includes(component.type) && componentResult?.energized; const outletOn = ["outlet", "outlet-220"].includes(component.type) && componentResult?.energized; const tripped = component.properties.tripped === true; const canToggle = SWITCHABLE_TYPES.includes(component.type); const dimensions = deviceDimensions(component.type); const scale = component.scale ?? 1; const isCommutator = ["switch-3way", "switch-4way"].includes(component.type);
+            const definition = COMPONENT_REGISTRY[component.type]; const componentResult = result?.componentResults[component.id]; const lampOn = ["lamp", "pilot-red", "pilot-green", "fluorescent"].includes(component.type) && componentResult?.energized; const running = ["motor-1p", "motor-3p", "motor-dc", "pump", "pump-3p"].includes(component.type) && componentResult?.energized; const outletOn = ["outlet", "outlet-220"].includes(component.type) && componentResult?.energized; const tripped = component.properties.tripped === true; const canToggle = SWITCHABLE_TYPES.includes(component.type); const dimensions = deviceDimensions(component.type); const scale = component.scale ?? 1; const isCommutator = ["switch-3way", "switch-4way"].includes(component.type);
             return <article key={component.id} draggable={mode === "move"} onDragStart={(event) => { if (mode === "move") event.dataTransfer.setData("application/electrolab-component", component.id); }} className={`bench-device device-${component.type} ${selectedId === component.id ? "selected" : ""} ${lampOn ? "powered" : ""} ${running ? "running" : ""} ${outletOn ? "energized-device" : ""} ${tripped ? "tripped" : ""}`} style={{ left: component.x, top: component.y, width: dimensions.width, height: dimensions.height, transform: `scale(${scale})`, transformOrigin: "top left" }}>
+              {selectedId === component.id && mode === "move" && <div className="device-scale-toolbar" draggable={false}><button title="Reducir" onClick={(event) => { event.stopPropagation(); patchComponentScale(component.id, -0.1); }}>−</button><b>{Math.round(scale * 100)}%</b><button title="Aumentar" onClick={(event) => { event.stopPropagation(); patchComponentScale(component.id, 0.1); }}>+</button></div>}
               <button className="device-body" onClick={() => { setSelectedId(component.id); setSelectedWireId(null); if (mode === "move" && canToggle) toggleDevice(component.id); if (component.type === "multimeter") setMode("probe"); }}><span className="device-glow" /><img src={componentImage(component.type)} alt={definition.displayName} />{outletOn && <i className="power-led" aria-label="Tomacorriente energizado" />}<span className="device-caption"><b>{String(component.properties.label ?? definition.displayName)}</b><small>{lampOn ? "ENCENDIDA" : running ? "EN MARCHA" : outletOn ? `${componentResult?.voltage.toFixed(0)} V · ENERGIZADO` : tripped ? "DISPARADO" : isCommutator ? `POSICIÓN ${component.properties.position}` : canToggle ? (component.properties.closed ? "CERRADO" : "ABIERTO") : definition.displayName}</small></span></button>
               {canToggle && <button draggable={false} className="physical-action" onClick={(event) => { event.stopPropagation(); toggleDevice(component.id); }}>{component.properties.tripped ? "RESTABLECER EN PANEL" : isCommutator ? `CAMBIAR A ${component.properties.position === 1 ? 2 : 1}` : component.properties.closed ? "ABRIR" : "CERRAR"}</button>}
               {definition.terminals.map((terminal) => { const unscaledPoint = (() => { const clone = { ...component, x: 0, y: 0, scale: 1 }; return terminalPoint(clone, terminal); })(); const isStart = wireStart?.componentId === component.id && wireStart.terminalId === terminal.id; const isProbe = meterProbes.black?.componentId === component.id && meterProbes.black.terminalId === terminal.id ? "probe-black" : meterProbes.red?.componentId === component.id && meterProbes.red.terminalId === terminal.id ? "probe-red" : ""; const allowed = terminalAllowed(wireType, terminal); return <button key={terminal.id} disabled={mode === "move"} className={`binding-post post-${terminal.role} post-${terminal.side} ${isStart ? "start" : ""} ${isProbe} ${mode === "wire" && !allowed ? "blocked" : ""}`} style={{ left: unscaledPoint.x, top: unscaledPoint.y }} onPointerDown={(event) => { if (mode === "wire") beginWire(event, component.id, terminal.id); else if (mode === "probe") { event.preventDefault(); event.stopPropagation(); placeProbe(component.id, terminal.id); } }} onPointerUp={(event) => { if (mode === "wire") finishWire(event, component.id, terminal.id); }}><b>{terminal.id === "G" ? "PE" : terminal.id}</b><span>{terminal.label}</span></button>; })}
@@ -266,11 +273,12 @@ export default function ElectroLab() {
           })}
 
           {!project.components.length && <div className="empty-bench"><img src={componentImage("ac-source")} alt="" /><div><h2>Banco vacío</h2><p>Arrastra una fuente y los equipos desde el almacén.</p></div></div>}
-          {simulationActive && result?.status === "fault" && <div className="fault-alarm"><span>⚠</span><div><b>CORTOCIRCUITO DETECTADO</b><small>Se abrió la protección según el modelo educativo.</small></div></div>}
+          {simulationActive && result?.status === "fault" && <div className="fault-alarm"><span>⚠</span><div><b>CORTOCIRCUITO DETECTADO</b><small>La protección abrió el circuito de forma automática.</small></div></div>}
         </div>
       </section>
 
       <aside className="expert-panel">
+        <button className="panel-collapse collapse-right" aria-label="Ocultar panel técnico" onClick={() => setRightCollapsed(true)}>›</button>
         <div className="expert-title"><small>PANEL TÉCNICO</small><h2>{selected ? "Equipo seleccionado" : selectedWire ? "Cable seleccionado" : "Guía de conexión"}</h2></div>
         {!selected && !selectedWire && <><div className="connection-legend"><h3>Identificación de conductores</h3>{(Object.entries(WIRE_TYPES) as [WireKind, typeof WIRE_TYPES[WireKind]][]).map(([kind, info]) => <div key={kind}><i style={{ background: info.color }} /><b>{info.short}</b><span>{info.label}<small>{info.hint}</small></span></div>)}</div><div className="quick-help"><b>Para cablear</b><ol><li>Selecciona <strong>Cablear</strong>.</li><li>Elige Fase, Neutro, Tierra o Retorno.</li><li>Presiona un borne y arrastra hasta otro.</li></ol><p>Los aparatos no se mueven mientras cableas.</p></div></>}
         {selected && <div className="equipment-inspector"><div className="inspector-visual"><img src={componentImage(selected.type)} alt="" /><div><b>{COMPONENT_REGISTRY[selected.type].displayName}</b><span>{COMPONENT_REGISTRY[selected.type].category}</span></div></div><label className="scale-control"><span>Tamaño</span><div><input type="range" min="0.45" max="1.6" step="0.05" value={selected.scale ?? 1} onChange={(event) => patchScale(Number(event.target.value))} /><b>{Math.round((selected.scale ?? 1) * 100)}%</b></div></label>{Object.entries(selected.properties).map(([key, value]) => typeof value === "boolean" ? <label key={key}><span>{key}</span><button onClick={() => patchSelected(key, !value)}>{value ? "ACTIVO" : "INACTIVO"}</button></label> : <label key={key}><span>{key}</span><input type={typeof value === "number" ? "number" : "text"} value={String(value)} onChange={(event) => patchSelected(key, typeof value === "number" ? Number(event.target.value) : event.target.value)} /></label>)}{SWITCHABLE_TYPES.includes(selected.type) && <button className="big-action" onClick={() => toggleDevice(selected.id)}>{["switch-3way", "switch-4way"].includes(selected.type) ? `CAMBIAR A POSICIÓN ${selected.properties.position === 1 ? 2 : 1}` : selected.properties.closed ? "ABRIR EQUIPO" : "CERRAR EQUIPO"}</button>}<div className="panel-buttons"><button onClick={duplicateSelected}>Duplicar</button><button className="remove" onClick={deleteSelection}>Eliminar</button></div></div>}
@@ -278,6 +286,7 @@ export default function ElectroLab() {
         {multimeter && <div className="meter-panel"><div className="meter-screen"><small>MULTÍMETRO · V~</small><strong>{meterReading === null ? "OL" : meterReading.toFixed(1)}</strong><span>{meterReading === null ? "Coloca ambas puntas" : "V AC"}</span></div><div className="probe-controls"><button className={activeProbe === "black" ? "active black" : "black"} onClick={() => { setMode("probe"); setActiveProbe("black"); }}>COM · NEGRA</button><button className={activeProbe === "red" ? "active red" : "red"} onClick={() => { setMode("probe"); setActiveProbe("red"); }}>V · ROJA</button></div><p>{meterProbes.black ? `${meterProbes.black.componentId} / ${meterProbes.black.terminalId}` : "Punta negra sin colocar"}<br />{meterProbes.red ? `${meterProbes.red.componentId} / ${meterProbes.red.terminalId}` : "Punta roja sin colocar"}</p><button className="clear-probes" onClick={() => setMeterProbes({ black: null, red: null })}>Retirar puntas</button></div>}
         <div className="live-readings"><h3>Medición del sistema</h3><div><span>Tensión</span><b>{simulationActive ? `${project.settings.voltage} V` : "—"}</b></div><div><span>Corriente</span><b>{result ? `${result.totalCurrent.toFixed(3)} A` : "—"}</b></div><div><span>Potencia</span><b>{result ? `${result.totalPower.toFixed(1)} W` : "—"}</b></div><button onClick={resetBreakers}>Restablecer protecciones</button></div>
       </aside>
+      {rightCollapsed && <button className="panel-reveal reveal-right" aria-label="Mostrar panel técnico" onClick={() => setRightCollapsed(false)}>‹</button>}
     </section>
 
     <section className="event-dock"><div className="dock-heading"><b>Diagnóstico en tiempo real</b><span>{events.length} eventos</span></div>{events.length ? events.slice(0, 4).map((event, index) => <div className={`dock-event severity-${event.severity}`} key={`${event.timestamp}-${index}`}><span>{event.severity === "critical" || event.severity === "error" ? "!" : "i"}</span><div><b>{event.title}</b><small>{event.explanation}</small></div></div>) : <div className="dock-empty">Energiza el circuito para ver mediciones, fallas y protecciones.</div>}</section>

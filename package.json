@@ -1,6 +1,9 @@
 {
   "name": "electrolab-simulator",
-  "version": "0.1.0",
+  "version": "1.0.0",
+  "description": "ElectroLab: diseño y simulación eléctrica profesional para Windows",
+  "author": "ElectroLab",
+  "main": "desktop/main.cjs",
   "private": true,
   "engines": {
     "node": ">=22.13.0"
@@ -9,9 +12,11 @@
     "dev": "vinext dev",
     "build": "vinext build",
     "build:pages": "vite build --config vite.pages.config.ts",
+    "build:desktop": "vite build --config vite.desktop.config.ts",
+    "dist:win": "npm run build:desktop && electron-builder --win nsis --x64",
     "start": "vinext start",
     "test": "node --import tsx --test tests/*.test.ts",
-    "lint": "eslint . --ignore-pattern dist --ignore-pattern .next --ignore-pattern work --ignore-pattern gh-pages",
+    "lint": "eslint . --ignore-pattern dist --ignore-pattern .next --ignore-pattern work --ignore-pattern gh-pages --ignore-pattern desktop-dist --ignore-pattern release",
     "db:generate": "drizzle-kit generate"
   },
   "dependencies": {
@@ -30,6 +35,8 @@
     "@vitejs/plugin-react": "6.0.2",
     "@vitejs/plugin-rsc": "0.5.26",
     "drizzle-kit": "0.31.10",
+    "electron": "^43.4.1",
+    "electron-builder": "^26.15.3",
     "eslint": "9.39.4",
     "eslint-plugin-jsx-a11y": "6.10.2",
     "eslint-plugin-react": "7.37.5",
@@ -37,12 +44,42 @@
     "globals": "16.4.0",
     "react-server-dom-webpack": "19.2.6",
     "tailwindcss": "4.2.1",
+    "tsx": "4.20.6",
     "typescript": "5.9.3",
     "typescript-eslint": "8.59.3",
     "vinext": "1.0.0-beta.2",
     "vite": "8.0.13",
-    "tsx": "4.20.6",
     "wrangler": "4.92.0"
   },
-  "type": "module"
+  "type": "module",
+  "build": {
+    "appId": "com.electrolab.simulator",
+    "productName": "ElectroLab",
+    "asar": true,
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "desktop/**/*",
+      "desktop-dist/**/*",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        "nsis"
+      ],
+      "icon": "desktop/electrolab-icon.png",
+      "artifactName": "ElectroLab-Setup-${version}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "ElectroLab",
+      "installerLanguages": [
+        "es-ES"
+      ]
+    }
+  }
 }

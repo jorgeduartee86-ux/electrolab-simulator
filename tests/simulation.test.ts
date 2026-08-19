@@ -71,6 +71,18 @@ describe("motor eléctrico resistivo", () => {
     const voltage = measureVoltage(project, { componentId: "outlet-220", terminalId: "L1" }, { componentId: "outlet-220", terminalId: "L2" });
     assert.ok(voltage !== null && Math.abs(voltage - 220) < 0.1);
   });
+
+  it("enciende pilotos industriales conectados entre fase y neutro", () => {
+    const project = createDemoProject();
+    project.components.push({ id: "pilot", type: "pilot-green", x: 0, y: 0, rotation: 0, properties: { watts: 2, label: "Marcha" } });
+    project.conductors.push(
+      { id: "pilot-l", from: { componentId: "pilot", terminalId: "L" }, to: { componentId: "breaker", terminalId: "OUT" }, color: "#e53935", gaugeAwg: 14, material: "copper", label: "Fase" },
+      { id: "pilot-n", from: { componentId: "pilot", terminalId: "N" }, to: { componentId: "neutral", terminalId: "N" }, color: "#1877f2", gaugeAwg: 14, material: "copper", label: "Neutro" },
+    );
+    const result = simulateProject(project);
+    assert.equal(result.componentResults.pilot.energized, true);
+    assert.equal(result.componentResults.pilot.power, 2);
+  });
 });
 
 describe("esquema de proyecto", () => {

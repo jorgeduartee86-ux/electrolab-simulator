@@ -22,7 +22,7 @@ function buildNetwork(project: ElectricalProject) {
   for (const conductor of project.conductors) dsu.union(terminalKey(conductor.from.componentId, conductor.from.terminalId), terminalKey(conductor.to.componentId, conductor.to.terminalId));
   for (const component of project.components) {
     const available = component.properties.closed === true && component.properties.tripped !== true && component.properties.blown !== true;
-    if (["switch", "selector", "pushbutton-no", "emergency-stop", "breaker", "fuse"].includes(component.type) && available) dsu.union(terminalKey(component.id, "IN"), terminalKey(component.id, "OUT"));
+    if (["switch", "selector", "pushbutton-no", "pushbutton-green", "emergency-stop", "limit-switch", "float-switch", "breaker", "fuse", "overload-relay", "motor-protector", "mccb"].includes(component.type) && available) dsu.union(terminalKey(component.id, "IN"), terminalKey(component.id, "OUT"));
     if (component.type === "switch-3way") dsu.union(terminalKey(component.id, "COM"), terminalKey(component.id, component.properties.position === 2 ? "T2" : "T1"));
     if (component.type === "switch-4way") {
       const crossed = component.properties.position === 2;
@@ -39,6 +39,9 @@ function buildNetwork(project: ElectricalProject) {
     }
     if (component.type === "contactor" && component.properties.closed === true) dsu.union(terminalKey(component.id, "L1"), terminalKey(component.id, "T1"));
     if (component.type === "relay" && component.properties.closed === true) dsu.union(terminalKey(component.id, "COM"), terminalKey(component.id, "NO"));
+    if (["aux-contactor", "intermediate-relay", "timer-on"].includes(component.type) && component.properties.closed === true) dsu.union(terminalKey(component.id, "COM"), terminalKey(component.id, "NO"));
+    if (component.type === "proximity-sensor" && component.properties.closed === true) dsu.union(terminalKey(component.id, "L"), terminalKey(component.id, "OUT"));
+    if (component.type === "energy-meter-1p" && available) { dsu.union(terminalKey(component.id, "L_IN"), terminalKey(component.id, "L_OUT")); dsu.union(terminalKey(component.id, "N_IN"), terminalKey(component.id, "N_OUT")); }
     if (component.type === "terminal-block") for (const index of ["1", "2", "3"]) dsu.union(terminalKey(component.id, `A${index}`), terminalKey(component.id, `B${index}`));
   }
   return dsu;
@@ -84,7 +87,7 @@ export function simulateProject(project: ElectricalProject): SimulationResult {
   const allReferenceRoots = [...sourceData.phaseRoots, sourceData.neutralRoot, ...(sourceData.groundRoot ? [sourceData.groundRoot] : [])];
   const shortCircuit = new Set(allReferenceRoots).size !== allReferenceRoots.length;
   let totalCurrent = 0; let totalPower = 0; const componentResults: SimulationResult["componentResults"] = {};
-  const singlePhaseLoads = project.components.filter((component) => ["lamp", "resistor", "motor-1p", "pump", "outlet"].includes(component.type));
+  const singlePhaseLoads = project.components.filter((component) => ["lamp", "resistor", "motor-1p", "pump", "outlet", "pilot-red", "pilot-green", "fluorescent", "buzzer", "motor-dc"].includes(component.type));
   const threePhaseLoads = project.components.filter((component) => ["motor-3p", "pump-3p"].includes(component.type));
   const lineLoads = project.components.filter((component) => component.type === "outlet-220");
 
@@ -113,10 +116,10 @@ export function simulateProject(project: ElectricalProject): SimulationResult {
   }
 
   const loads = [...singlePhaseLoads, ...threePhaseLoads, ...lineLoads];
-  const shouldTripBreakerIds = project.components.filter((component) => ["breaker", "breaker-2p", "breaker-3p", "breaker-panel", "rcd"].includes(component.type) && component.properties.closed === true && component.properties.tripped !== true && (shortCircuit || totalCurrent > numberProperty(component, "rating", 15) * 1.25)).map((component) => component.id);
+  const shouldTripBreakerIds = project.components.filter((component) => ["breaker", "breaker-2p", "breaker-3p", "breaker-panel", "rcd", "overload-relay", "motor-protector", "mccb"].includes(component.type) && component.properties.closed === true && component.properties.tripped !== true && (shortCircuit || totalCurrent > numberProperty(component, "rating", 15) * 1.25)).map((component) => component.id);
   if (shortCircuit) findings.push({ code: "DIRECT_SHORT", title: "Cortocircuito directo", explanation: "Dos referencias de alimentación quedaron unidas sin carga limitadora.", severity: "critical", timestamp: now });
   else if (!loads.some((load) => componentResults[load.id]?.energized)) findings.push({ code: "OPEN_CIRCUIT", title: "Circuito abierto", explanation: "Ninguna carga tiene una alimentación completa y válida.", severity: "warning", timestamp: now });
-  for (const breakerId of shouldTripBreakerIds) findings.push({ code: shortCircuit ? "BREAKER_SHORT_TRIP" : "OVERLOAD", title: shortCircuit ? "Breaker debe dispararse" : "Sobrecarga", explanation: "Disparo educativo simplificado; no representa una curva certificada.", severity: "error", componentId: breakerId, timestamp: now });
+  for (const breakerId of shouldTripBreakerIds) findings.push({ code: shortCircuit ? "BREAKER_SHORT_TRIP" : "OVERLOAD", title: shortCircuit ? "Protección disparada" : "Sobrecarga", explanation: "La protección abrió el circuito al superar el umbral configurado.", severity: "error", componentId: breakerId, timestamp: now });
   for (const component of project.components) for (const terminal of COMPONENT_REGISTRY[component.type].terminals) {
     const connected = project.conductors.some((wire) => (wire.from.componentId === component.id && wire.from.terminalId === terminal.id) || (wire.to.componentId === component.id && wire.to.terminalId === terminal.id));
     if (!connected && !["ground", "multimeter"].includes(component.type)) findings.push({ code: "UNCONNECTED_TERMINAL", title: "Terminal sin conectar", explanation: `${terminal.label} no tiene conductor.`, severity: "info", componentId: component.id, timestamp: now });

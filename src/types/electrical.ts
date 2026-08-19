@@ -29,7 +29,28 @@ export type ComponentType =
   | "outlet-220"
   | "switch-3way"
   | "switch-4way"
-  | "selector";
+  | "selector"
+  | "aux-contactor"
+  | "overload-relay"
+  | "motor-protector"
+  | "timer-on"
+  | "intermediate-relay"
+  | "mccb"
+  | "pushbutton-green"
+  | "limit-switch"
+  | "float-switch"
+  | "proximity-sensor"
+  | "pilot-red"
+  | "pilot-green"
+  | "fluorescent"
+  | "buzzer"
+  | "motor-dc"
+  | "energy-meter-1p"
+  | "energy-meter-3p"
+  | "voltmeter"
+  | "ammeter"
+  | "current-transformer"
+  | "switching-supply";
 
 export type TerminalRole = "line" | "neutral" | "ground" | "input" | "output" | "load" | "node";
 

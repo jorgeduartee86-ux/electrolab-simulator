@@ -39,4 +39,6 @@ yarn-error.log*
 /outputs/
 /work/
 /gh-pages/
+/desktop-dist/
+/release/
 public/components/*.jpg

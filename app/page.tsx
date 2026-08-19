@@ -3,10 +3,9 @@ import ElectroLab from "./ElectroLab";
 
 export const metadata: Metadata = {
   title: "ElectroLab Simulator",
-  description: "Editor y simulador eléctrico interactivo educativo.",
+  description: "Editor y simulador eléctrico interactivo profesional.",
 };
 
 export default function Home() {
   return <ElectroLab />;
 }
-
