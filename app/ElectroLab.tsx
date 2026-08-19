@@ -114,6 +114,10 @@ export default function ElectroLab() {
     setEvents((current) => [...findings.filter((finding) => finding.severity !== "info"), ...current].slice(0, 30));
   }
 
+  function dismissEvent(eventIndex: number) {
+    setEvents((current) => current.filter((_, index) => index !== eventIndex));
+  }
+
   function commit(change: (current: ElectricalProject) => ElectricalProject) {
     setUndoStack((current) => [...current, project]);
     setRedoStack([]);
@@ -220,7 +224,7 @@ export default function ElectroLab() {
   const blackProbePoint = endpointPoint(meterProbes.black);
   const redProbePoint = endpointPoint(meterProbes.red);
 
-  return <main className="lab-app">
+  return <main className={`lab-app ${events.length ? "has-events" : ""}`}>
     <header className="lab-header">
       <div className="lab-logo"><span>⚡</span><div><strong>ElectroLab</strong><small>Diseño y verificación eléctrica</small></div></div>
       <div className="project-name"><span>PROYECTO</span><input value={project.name} aria-label="Nombre del proyecto" onChange={(event) => setProject((current) => ({ ...current, name: event.target.value }))} /></div>
@@ -289,7 +293,7 @@ export default function ElectroLab() {
       {rightCollapsed && <button className="panel-reveal reveal-right" aria-label="Mostrar panel técnico" onClick={() => setRightCollapsed(false)}>‹</button>}
     </section>
 
-    <section className="event-dock"><div className="dock-heading"><b>Diagnóstico en tiempo real</b><span>{events.length} eventos</span></div>{events.length ? events.slice(0, 4).map((event, index) => <div className={`dock-event severity-${event.severity}`} key={`${event.timestamp}-${index}`}><span>{event.severity === "critical" || event.severity === "error" ? "!" : "i"}</span><div><b>{event.title}</b><small>{event.explanation}</small></div></div>) : <div className="dock-empty">Energiza el circuito para ver mediciones, fallas y protecciones.</div>}</section>
+    <section className={`event-dock ${events.length ? "dock-active" : "dock-clear"}`}><div className="dock-heading"><div><b>Diagnóstico en tiempo real</b><span>{events.length ? `${events.length} eventos` : "Sin alertas activas"}</span></div>{events.length > 1 && <button className="clear-events" onClick={() => setEvents([])}>Limpiar todo</button>}</div>{events.length ? events.slice(0, 4).map((event, index) => <div className={`dock-event severity-${event.severity}`} key={`${event.timestamp}-${index}`}><span>{event.severity === "critical" || event.severity === "error" ? "!" : "i"}</span><div><b>{event.title}</b><small>{event.explanation}</small></div><button className="dismiss-event" aria-label={`Cerrar aviso: ${event.title}`} title="Cerrar aviso" onClick={() => dismissEvent(index)}>×</button></div>) : <div className="dock-empty"><span>✓</span> Sistema listo. Los avisos aparecerán aquí y podrán cerrarse individualmente.</div>}</section>
 
     {showGuide && <div className="guide-backdrop" role="dialog" aria-modal="true" aria-label="Cómo usar ElectroLab"><div className="guide-card"><button className="guide-close" onClick={() => setShowGuide(false)}>×</button><span className="guide-kicker">BANCO AMPLIADO</span><h1>Cablea arrastrando como en un banco real</h1><p>Abre “Tablero de breakers” para estudiar un alimentador, seis circuitos, neutro y tierra.</p><div className="guide-steps"><div><span>1</span><img src={componentImage("breaker-panel")} alt="" /><b>Arma el tablero</b><small>Conecta acometida L/N/PE y usa las salidas C1–C6.</small></div><div><span>2</span><div className="guide-cable"><i /><i /></div><b>Arrastra el cable</b><small>Presiona un borne, mantén, lleva el mouse y suelta.</small></div><div><span>3</span><img src={componentImage("lamp")} alt="" /><b>Ajusta y prueba</b><small>Reduce equipos desde Tamaño y después energiza.</small></div></div><div className="guide-legend"><i className="red" />Fase L<i className="blue" />Neutro N<i className="green" />Tierra PE<i className="orange" />Retorno R</div><button className="guide-start" onClick={() => { setShowGuide(false); setMode("wire"); }}>ENTENDIDO · EMPEZAR A CABLEAR</button></div></div>}
   </main>;
